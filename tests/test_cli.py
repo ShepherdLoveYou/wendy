@@ -91,6 +91,34 @@ def test_init_again_keeps_existing_secrets_and_config(run_init, tmp_path):
     assert out.rstrip().endswith("https://someone.github.io/my-today/today/  🎉")
 
 
+# ---------- a short site password is said in the terminal, where nobody else reads it ----------
+
+@pytest.mark.parametrize("password", ["Zq9", "short-Q7", "1234567890123"])
+def test_init_warns_about_a_password_under_14_characters_and_still_sets_it(run_init, password):
+    """The warning used to be an annotation of every deploy run, and a public repository's Actions logs are public: it told
+    everyone the password was short. Here it is private. It is a warning, not a refusal (a short password works)."""
+    gh, out = run_init(["ucr", "en", "Sam"], ["good", password, password, ""])
+    assert gh.set["SITE_PASSWORD"] == password
+    assert "fewer than 14 characters" in out and "purrfessor init" in out and "不到 14 个字符" in out
+    assert out.index("fewer than 14") < out.index("✓ secret SITE_PASSWORD")        # said before it is set, where it can be read
+    assert password not in out                                                     # the password itself is never printed
+
+
+@pytest.mark.parametrize("password", ["12345678901234", "correct horse battery staple", "x" * 200])
+def test_init_does_not_warn_about_a_password_of_14_characters_or_more(run_init, password):
+    gh, out = run_init(["ucr", "en", "Sam"], ["good", password, password, ""])
+    assert gh.set["SITE_PASSWORD"] == password and "characters" not in out and "个字符" not in out
+
+
+def test_init_says_nothing_about_a_password_it_keeps_or_that_did_not_match(run_init):
+    """Nothing is known about a password that stays as it is (a secret cannot be read back); a typo is asked again first."""
+    _, out = run_init(["ucr", "en", "Sam"], ["good", "short", "other", "a long enough password", "a long enough password", ""])
+    assert "characters" not in out and "Didn't match" in out
+    again = FakeGH(secrets=["CANVAS_TOKEN", "SITE_PASSWORD"], pages="workflow")
+    _, out = run_init(["ucr", "en", "Sam"], ["", "", ""], again)
+    assert "characters" not in out and "keeping the current password" in out.replace("保留", "")
+
+
 def test_init_cannot_skip_a_secret_that_is_not_set(run_init):
     """Without an existing token, Enter is not accepted; same for the password."""
     gh, out = run_init(["ucr", "zh", "A"], ["", "good", "", "pw", "pw", ""])
@@ -134,20 +162,20 @@ def test_ci_env_site_root(tmp_path, monkeypatch, capsys):
     env, _ = ci_env(tmp_path, monkeypatch, capsys, 'preset = "ucr"\n')
     assert env == {"SALT": hashlib.sha256(b"purrfessor-123").hexdigest()[:32], "PAGE": "",
                    "PAGE_URL": "https://someone.github.io/my-today/", "ARCHIVE_BASE": "/my-today/archive/",
-                   "HOME_URL": ""}
+                   "VENDOR_BASE": "/my-today/vendor/", "HOME_URL": ""}
 
 
 def test_ci_env_subpath_with_home_link(tmp_path, monkeypatch, capsys):
     env, _ = ci_env(tmp_path, monkeypatch, capsys, '[site]\npath = "/today/"\nhome = true\n')
-    assert (env["PAGE"], env["PAGE_URL"], env["ARCHIVE_BASE"], env["HOME_URL"]) == (
-        "today/", "https://someone.github.io/my-today/today/", "/my-today/today/archive/", "/my-today/")
+    assert (env["PAGE"], env["PAGE_URL"], env["ARCHIVE_BASE"], env["VENDOR_BASE"], env["HOME_URL"]) == (
+        "today/", "https://someone.github.io/my-today/today/", "/my-today/today/archive/", "/my-today/today/vendor/", "/my-today/")
 
 
 def test_ci_env_user_site_at_domain_root(tmp_path, monkeypatch, capsys):
     env, _ = ci_env(tmp_path, monkeypatch, capsys, '[site]\npath = "today"\nhome = true\n',
                     base="https://someone.github.io")
-    assert (env["PAGE_URL"], env["ARCHIVE_BASE"], env["HOME_URL"]) == (
-        "https://someone.github.io/today/", "/today/archive/", "/")
+    assert (env["PAGE_URL"], env["ARCHIVE_BASE"], env["VENDOR_BASE"], env["HOME_URL"]) == (
+        "https://someone.github.io/today/", "/today/archive/", "/today/vendor/", "/")
 
 
 def test_ci_env_warns_when_the_dashboard_would_replace_a_home_page(tmp_path, monkeypatch, capsys):

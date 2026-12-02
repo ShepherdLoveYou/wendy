@@ -18,6 +18,15 @@ from purrfessor import agent as ag
 from purrfessor import banner as bn
 from purrfessor import build as bt
 
+
+def pytest_runtest_setup(item):
+    """A `network` test (see pyproject.toml) needs the real CDN: with none to reach, skip it rather than fail."""
+    if item.get_closest_marker("network"):
+        from browser import cdn_reachable
+        if not cdn_reachable():
+            pytest.skip("no network: this test needs the CDN's real files")
+
+
 TZ = ZoneInfo("America/Los_Angeles")
 UTC = timezone.utc
 
@@ -263,7 +272,7 @@ def parse(html: str) -> Page:
     today = html[html.index('id="today"'):].split("</section>")[0]
     today_classes = [text(m.group(1)) for m in re.finditer(
         r'<div class="col min-w-0"><div class="fw-medium">(.*?)</div>', today)]
-    tomorrow = text(re.search(r'<i class="ti ti-arrow-right"></i> (.*?)</div>', today).group(1))
+    tomorrow = text(re.search(r'<svg class="ti ti-arrow-right[^>]*>.*?</svg> (.*?)</div>', today).group(1))
     news = html[html.index('id="news"'):] if 'id="news"' in html else ""
     anns = [text(m.group(1)) for m in re.finditer(r'<div class="fw-medium"><a[^>]*>(.*?)</a>', news)]
     week = re.search(r"Week (\d+) / (\d+)", html).group(0)
@@ -272,16 +281,18 @@ def parse(html: str) -> Page:
 
 @pytest.fixture
 def build(monkeypatch, tmp_path):
-    """build(now, canvas=None, ai=None, banner=None, config=CONFIG, lang="zh", ...) → Page"""
+    """build(now, canvas=None, ai=None, banner=None, config=CONFIG, lang="zh", changelog=None, ...) → Page"""
     def run(now: datetime, canvas: FakeCanvas | None = None, ai=None, banner=None, config: str | None = CONFIG,
             lang: str = "zh", banner_fail=False, token=True, model=None, prev: Page | None = None, archive=None,
-            home_url: str = "") -> Page:
+            home_url: str = "", vendor_base: str = "", changelog=None) -> Page:
         canvas = canvas or FakeCanvas()
         monkeypatch.delenv("GEMINI_API_KEY", raising=False)          # tests never call a real model
         monkeypatch.setattr(ag, "default_model", lambda: model)
         monkeypatch.setattr(bt, "make_canvas", lambda S: canvas)
         monkeypatch.setattr(bn, "opener", lambda: FakeOpener(BANNER if banner is None else banner, banner_fail))
         monkeypatch.setattr(bt, "enrich", (lambda *a: ai(*a)) if callable(ai) else (lambda *a: ai))
+        if changelog is not None:                 # entries of the test's own; None = the real purrfessor/changelog.toml
+            monkeypatch.setattr(bt, "load_changelog", lambda: list(changelog))
         if token:
             monkeypatch.setenv("CANVAS_TOKEN", "test")
         else:
@@ -295,6 +306,8 @@ def build(monkeypatch, tmp_path):
         argv = ["--out", str(out), "--config", str(cfg), "--now", now.isoformat()]
         if home_url:
             argv += ["--home-url", home_url]
+        if vendor_base:
+            argv += ["--vendor-base", vendor_base]
         if prev is not None:
             (tmp_path / "prev.html").write_text(prev.html, encoding="utf-8")
             argv += ["--prev", str(tmp_path / "prev.html")]

@@ -9,40 +9,61 @@ import re
 import shutil
 import subprocess
 import urllib.request
-from pathlib import Path
+from functools import lru_cache
 
 import pytest
 from conftest import CONFIG
+
+from purrfessor import vendor
 
 CHROME = next((p for p in ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
                            shutil.which("google-chrome") or "", shutil.which("chromium") or ""]
                if p and shutil.os.path.exists(p)), None)
 
 
-def render_dom(html: str, tmp_path, name: str = "p.html") -> str:
+def _text(out) -> str:
+    return out.decode(errors="replace") if isinstance(out, bytes) else (out or "")
+
+
+def render_dom(html: str, tmp_path, name: str = "p.html", timeout: int = 40, tries: int = 2, needs: str = "") -> str:
+    """The page's DOM after Chrome ran it. A Chrome that gave nothing back (it stalled on a loaded machine and was killed at `timeout`,
+    or quit at once) is started once more, on a profile of its own (the killed one may still hold its lock): a stall costs a retry, not a
+    test, and these tests are the deploy's gate. So is a DOM without `needs` (text a complete run has, like the probe's element): on a
+    loaded machine Chrome can dump the page before the probe's timer has run. Still nothing: the error says what Chrome printed.
+    Chrome 在负载高的机器上偶尔卡住：没有输出，或者输出里没有 needs（探针还没跑）：就换一个新的用户目录再试一次；还是没有，就写进失败信息。"""
     f = tmp_path / name
     f.parent.mkdir(parents=True, exist_ok=True)
     f.write_text(html, encoding="utf-8")
-    cmd = [CHROME, "--headless=new", "--disable-gpu", f"--user-data-dir={tmp_path / 'ud'}",
-           "--virtual-time-budget=4000", "--dump-dom", f.as_uri()]
-    try:
-        return subprocess.run(cmd, capture_output=True, text=True, timeout=40).stdout
-    except subprocess.TimeoutExpired as e:   # a per-second timer can keep Chrome alive after it dumped the DOM
-        return (e.output or b"").decode() if isinstance(e.output, bytes) else (e.output or "")
+    err = dom = ""
+    for attempt in range(tries):
+        profile = "ud" if attempt == 0 else f"ud-retry{attempt}"       # the first is the one a test may come back to (its localStorage)
+        cmd = [CHROME, "--headless=new", "--disable-gpu", f"--user-data-dir={tmp_path / profile}",
+               "--virtual-time-budget=4000", "--dump-dom", f.as_uri()]
+        try:
+            done = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+            dom, err = done.stdout, done.stderr
+        except subprocess.TimeoutExpired as e:   # a per-second timer can keep Chrome alive after it dumped the DOM
+            dom, err = _text(e.output), _text(e.stderr)
+        if dom.strip() and needs in dom:
+            return dom
+    said = (dom if dom.strip() else err).strip()[-600:] or "(nothing)"
+    what = f"no page with {needs!r}" if needs and dom.strip() else "no page"
+    raise RuntimeError(f"Chrome gave {what} in {tries} tries (killed after {timeout} s each). What it printed last: {said}")
 
 
 needs_chrome = pytest.mark.skipif(CHROME is None, reason="no Chrome")
 
 
-PAGE_TEMPLATE = Path(__file__).resolve().parent.parent / "purrfessor" / "templates" / "page.html"
-# every file the page takes from a CDN, read from the template so that a version bump needs no change here
-CDN_URLS = re.findall(r'(?:href|src)="(https://[^"]+)"', PAGE_TEMPLATE.read_text(encoding="utf-8"))
-TABLER_CSS = next(u for u in CDN_URLS if u.endswith("/tabler.min.css"))
+# every file the page takes from a CDN, from the table the page's <head> is made from, so that a version bump needs no change here
+CDN_URLS = vendor.all_urls()
+TABLER_CSS = vendor.url("tabler", "dist/css/tabler.min.css")
 
 
+@lru_cache(maxsize=1)
 def cdn_reachable() -> bool:
     """A quick ping from Python, so that a machine with no network skips at once. It cannot promise that Chrome gets the
-    files too (see run_page: a layout test skips itself when a CDN file did not arrive)."""
+    files too (see run_page: a layout test skips itself when a CDN file did not arrive). Asked only when a `network` test is
+    about to run (conftest.py), so the deploy gate, which leaves those out, never waits for the CDN."""
     try:
         urllib.request.urlopen(TABLER_CSS, timeout=5).close()
         return True
@@ -50,7 +71,9 @@ def cdn_reachable() -> bool:
         return False
 
 
-needs_cdn = pytest.mark.skipif(not cdn_reachable(), reason="no network: layout tests need Tabler's real CSS")
+# A test that needs the CDN's real files: marked `network` (the deploy gate runs `pytest -m "not network and not template"`) and skipped, by
+# conftest.pytest_runtest_setup, when the CDN cannot be reached
+needs_cdn = pytest.mark.network
 # in the page: did every CDN stylesheet and FullCalendar arrive, and does Tabler define its variables (a 200 that is not CSS)?
 CDN_LOADED = ("[].every.call(document.querySelectorAll('link[rel=stylesheet][href^=\"https:\"]'), function (l) { return !!l.sheet; })"
               " && !!window.FullCalendar && !!getComputedStyle(document.body).getPropertyValue('--tblr-body-bg').trim()")
@@ -75,7 +98,7 @@ def framed(doc: str, width: int, height: int) -> str:
 
 def hermetic(page: str) -> str:
     """The page without its CDN files (no FullCalendar, no Tabler CSS): the script copes with a missing calendar."""
-    return re.sub(r'<link rel="stylesheet" href="https://[^"]+">|<script src="https://[^"]+"></script>', "", page)
+    return re.sub(r'<link rel="stylesheet" href="(?:https://|/)[^"]+">|<script defer src="(?:https://|/)[^"]+"(?: data-fc="\w+")?></script>', "", page)
 
 
 def run_page(page, tmp_path, now, probe="null", steps=(), blocked_storage=False, size=None, cdn=False, init="", css="",
@@ -96,7 +119,7 @@ def run_page(page, tmp_path, now, probe="null", steps=(), blocked_storage=False,
     doc = doc.replace("<head>", f"<head><style>{css}</style>" + CLOCK % (now.isoformat(), (BLOCK_STORAGE if blocked_storage else "") + init), 1)
     doc = doc.replace("</body>", f"<script>{run}{out}</script></body>")
     assert not (size and name != "p.html"), "a sized page runs in an iframe: it has no file name of its own"
-    dom = render_dom(framed(doc, *size) if size else doc, tmp_path, name=name)
+    dom = render_dom(framed(doc, *size) if size else doc, tmp_path, name=name, needs='id="probe-result"')    # a DOM without the probe is run again
     found = re.search(r'<pre id="probe-result"[^>]*>(.*?)</pre>', dom, re.S)
     assert found, "the probe never ran: " + dom[-600:]
     if cdn and 'data-cdn="missing"' in dom:      # the ping from Python passed, but Chrome did not get every file: a flaky CDN is not a bug

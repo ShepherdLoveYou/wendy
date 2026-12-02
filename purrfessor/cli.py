@@ -7,6 +7,7 @@
   purrfessor snapshot ...     used by the workflow (fetch / add)
   purrfessor lock-args        used by the workflow: Staticrypt password-page texts in the configured language
   purrfessor ci-env ...       used by the workflow: where the page goes ([site] path) and the Staticrypt salt
+  purrfessor vendor ...       used by the workflow: fetch Tabler and FullCalendar onto the site (fetch / check)
 
 Secrets are read with getpass (never echoed) and handed to `gh secret set` on stdin. 口令和 token 不回显，经 stdin 交给 gh。
 Running init again keeps the secrets you already set (press Enter). 再次运行 init 时，已设置的 secret 回车即可保留。
@@ -31,6 +32,7 @@ from .config import PKG, load, presets
 CONFIG = Path("purrfessor.toml")
 EXAMPLE = PKG / "templates" / "purrfessor.example.toml"
 KEEP = " (already set — Enter keeps it / 已设置，回车保留)"
+SHORT_PASSWORD = 14      # Staticrypt's own line: below this it asks "use the shorter password anyway? [y/N]" (deploy.yml passes --short)
 
 
 def ask(prompt: str, default: str = "") -> str:
@@ -113,6 +115,12 @@ def init() -> None:
         if pw and pw == getpass.getpass("Again / 再输一次: "):
             break
         print("  ✗ Didn't match. / 两次不一致。")
+    if pw and len(pw) < SHORT_PASSWORD:       # said here, in your own terminal: a deploy log would be public if the repo is
+        print(f"  ! That password has fewer than {SHORT_PASSWORD} characters. The page and its 30 snapshots are public files, so\n"
+              "    anyone can try passwords on them offline, and the password is all that protects them. A longer one (a few\n"
+              "    random words) is much safer; run `purrfessor init` again to change it. It works as it is.\n"
+              f"    口令不到 {SHORT_PASSWORD} 个字符。页面和 30 份快照都是公开文件，任何人都可以离线试口令，口令是唯一的防线：\n"
+              "    用更长的（几个随机单词）安全得多，想换就再运行一次 `purrfessor init`。现在这个也能用。")
     gemini = getpass.getpass("Gemini API key (optional / 可选; hidden)"
                              + (KEEP if "GEMINI_API_KEY" in existing else " (Enter to skip / 回车跳过)") + ": ").strip()
 
@@ -208,7 +216,8 @@ def site_salt(repo_id: str, config: Path = Path(".staticrypt.json")) -> str:
 
 
 def ci_env(argv: list[str]) -> None:
-    """KEY=value lines for $GITHUB_ENV. PAGE is "" (site root) or "today/" ([site] path)."""
+    """KEY=value lines for $GITHUB_ENV. PAGE is "" (site root) or "today/" ([site] path); ARCHIVE_BASE and VENDOR_BASE are
+    the absolute paths of the snapshots and of the front-end files, under the site's own path ("/repo/today/archive/")."""
     ap = argparse.ArgumentParser(prog="purrfessor ci-env")
     ap.add_argument("--config", default=str(CONFIG))
     ap.add_argument("--base-url", required=True, help="the Pages URL, from actions/configure-pages")
@@ -223,6 +232,7 @@ def ci_env(argv: list[str]) -> None:
     print(f"PAGE={page}")
     print(f"PAGE_URL={base}/{page}")
     print(f"ARCHIVE_BASE={root}/{page}archive/")
+    print(f"VENDOR_BASE={root}/{page}vendor/")           # absolute, like ARCHIVE_BASE: the snapshots are one folder deeper
     print(f"HOME_URL={root + '/' if S.site.get('home') else ''}")
 
 
@@ -246,6 +256,9 @@ def main(argv: list[str] | None = None) -> None:
     elif cmd == "snapshot":
         from .snapshot import cli as snapshot
         snapshot(rest)
+    elif cmd == "vendor":
+        from .vendor import cli as vendor
+        vendor(rest)
     else:
         print(__doc__)
 

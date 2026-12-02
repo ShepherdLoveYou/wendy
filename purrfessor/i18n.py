@@ -28,7 +28,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "undated_hint": "The description mentions {when}: “{quote}” — please check",
         "mark_done": "Mark as done", "has_feedback": "Feedback",
         "late_until": "Can still be submitted until {when} (late work may lose points)", "late_open": "Still open · {t}",
-        "pts": "{p} pts", "from_announcement": "From announcement: {title}",
+        "pts": "{p} pts", "untitled": "(untitled)", "from_announcement": "From announcement: {title}",
         "ann_note": "“{quote}”", "ann_check_ai": "Read by AI, please check", "ann_check_rule": "Auto-read, please check",
         "timetable": "Timetable", "timetable_aside": "From the class schedule · top row = deadlines that day",
         "timetable_manual": "From your config · top row = deadlines that day",
@@ -50,23 +50,35 @@ STRINGS: dict[str, dict[str, str]] = {
         "brief_follow_unv": " · {n} can't be checked",
         "news": "Recent announcements", "news_aside": "Sentences with dates are highlighted",
         "unread": "Unread", "orig_title": "Original title: {title}",
-        "history": "Snapshots:", "footer_updated": "Updated {when} ({tz})", "footer_auto": "refreshes 4× a day",
+        "fresh_at": "Data updated {when}",
+        "history": "Snapshots:", "footer_updated": "Page made {when}", "footer_auto": "refreshes 4× a day",
         "footer_live": "countdowns are live", "footer_ai": "AI by {model}",
-        "footer_built": "Built with {tabler} and {fc}", "footer_project": "Purrfessor · 喵教授",
+        "footer_built": "Built with {tabler} and {fc}", "footer_project": "Purrfessor",
         "meme_line1": "Tip: in {year},", "meme_line2": "you've wasted {n} weeks",
         "meme_elapsed": "{w} weeks {d} days into {year}", "meme_progress": "Year progress",
         "meme_alt": "Tip: in {year}, you've wasted {n} weeks",
         "warn_no_config": "No personal config found (PURRFESSOR_CONFIG) — using defaults",
         "warn_unknown_preset": "Unknown school preset — using the generic one",
         "warn_no_token": "Couldn't read Canvas: CANVAS_TOKEN is not set. Showing only your timetable and recurring tasks",
+        "warn_no_token_reused": "Couldn't read Canvas: CANVAS_TOKEN is not set",
         "warn_token": "Couldn't read Canvas: the token has expired or is invalid (401) — create a new one",
         "warn_http": "Couldn't read Canvas: HTTP {code}", "warn_net": "Couldn't read Canvas: connection error ({err})",
         "warn_banner": "Couldn't read the class schedule ({err}); showing only classes from your config",
+        "warn_banner_reused": "Couldn't read the class schedule ({err}); showing the timetable and term dates from the "
+                              "last successful read ({when})",
+        "warn_canvas_reused": "The to-do list is from the last successful read of Canvas ({when}). Anything that "
+                              "changed since is not here yet; announcements and grades are missing for now",
+        "warn_news_reused": "Couldn't read the announcements: the deadlines taken from announcements are from the last "
+                            "successful read, and newer announcements are not here yet",
         "snapshot_note": "This is the snapshot from {date}; it no longer updates.", "snapshot_latest": "See the latest →",
         "tick_title": "Mark as done: {title} ({course}), due {when}", "term_progress": "Term progress: week {n} of {total}",
         "lock_title": "{name}'s Today · Purrfessor", "lock_instructions": "Enter the password to see today's plan",
         "lock_button": "Open", "lock_placeholder": "Password", "lock_remember": "Remember me for 30 days",
         "lock_error": "Wrong password",
+        "wn_title": "What's new", "wn_aria": "What changed on this page, by version", "wn_new": "NEW", "wn_ack": "Got it",
+        "wn_see_all": "See all", "wn_all_one": "1 version in total", "wn_all": "{n} versions in total",
+        "wn_all_cut": "The newest {shown} of {n} versions", "wn_tag_new": "New", "wn_tag_fix": "Fix", "wn_tag_tweak": "Change",
+        "wn_tag_infra": "Reliability",
     },
     "zh": {
         "html_lang": "zh-CN", "fc_locale": "zh-cn", "page_title": "{name} 的今日",
@@ -86,7 +98,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "undated_hint": "作业说明里提到 {when}：“{quote}” —— 请点开核对",
         "mark_done": "我做完了", "has_feedback": "有评语",
         "late_until": "过了截止时间还能交，到 {when} 关闭（晚交可能扣分）", "late_open": "还能交 · {t}",
-        "pts": "{p} 分", "from_announcement": "公告提到：{title}",
+        "pts": "{p} 分", "untitled": "（无标题）", "from_announcement": "公告提到：{title}",
         "ann_note": "“{quote}”", "ann_check_ai": "AI 读的，请核对", "ann_check_rule": "自动读的，请核对",
         "timetable": "课程表", "timetable_aside": "自动读取选课系统 · 最上面一行是当天的截止",
         "timetable_manual": "来自你的配置 · 最上面一行是当天的截止",
@@ -108,7 +120,8 @@ STRINGS: dict[str, dict[str, str]] = {
         "brief_follow_unv": " · 看不到完成情况 {n}",
         "news": "最近的公告", "news_aside": "带日期的句子会自动标出来",
         "unread": "未读", "orig_title": "原标题：{title}",
-        "history": "历史快照：", "footer_updated": "数据更新于 {when}（{tz}）", "footer_auto": "每天自动更新 4 次",
+        "fresh_at": "数据更新于 {when}",
+        "history": "历史快照：", "footer_updated": "页面生成于 {when}", "footer_auto": "每天自动更新 4 次",
         "footer_live": "倒计时实时计算", "footer_ai": "中文由 {model} 翻译",
         "footer_built": "用 {tabler} 和 {fc} 构建", "footer_project": "Purrfessor · 喵教授",
         "meme_line1": "小提示：你已经在{year}", "meme_line2": "浪费了{n}个星期了",
@@ -117,13 +130,21 @@ STRINGS: dict[str, dict[str, str]] = {
         "warn_no_config": "没有找到个人配置（PURRFESSOR_CONFIG），先用默认设置",
         "warn_unknown_preset": "没有这个学校预设，先用通用预设",
         "warn_no_token": "没读到 Canvas：没有设置 CANVAS_TOKEN。下面只有课表和固定作业",
+        "warn_no_token_reused": "没读到 Canvas：没有设置 CANVAS_TOKEN",
         "warn_token": "没读到 Canvas：token 失效或过期（401），需要重新生成",
         "warn_http": "没读到 Canvas：返回 HTTP {code}", "warn_net": "没读到 Canvas：连接出错（{err}）",
         "warn_banner": "没读到选课系统的课表（{err}），课表只显示配置里手填的部分",
+        "warn_banner_reused": "没读到选课系统的课表（{err}），先用 {when} 最后一次读到的课表和学期日期",
+        "warn_canvas_reused": "待办用的是 {when} 最后一次读到的 Canvas 数据，之后的变化这里还看不到；公告和成绩暂时没有",
+        "warn_news_reused": "公告没读到：待办里从公告读出的截止日期用的是上一次读到的，之后新发的公告这里还看不到",
         "snapshot_note": "这是 {date} 的历史快照，内容不会再更新。", "snapshot_latest": "查看最新的 →",
         "tick_title": "标记为已完成：{title}（{course}），{when} 截止", "term_progress": "学期进度：第 {n} 周，共 {total} 周",
         "lock_title": "{name} 的今日 · 喵教授", "lock_instructions": "输入口令查看今天要做的事",
         "lock_button": "打开", "lock_placeholder": "口令", "lock_remember": "30 天内记住我", "lock_error": "口令不对",
+        "wn_title": "更新日志", "wn_aria": "这个页面每个版本有什么变化", "wn_new": "新", "wn_ack": "知道了",
+        "wn_see_all": "看全部", "wn_all_one": "共 1 个版本", "wn_all": "共 {n} 个版本",
+        "wn_all_cut": "最新的 {shown} 个，共 {n} 个版本", "wn_tag_new": "新功能", "wn_tag_fix": "修正", "wn_tag_tweak": "调整",
+        "wn_tag_infra": "稳定性",
     },
 }
 
@@ -150,6 +171,10 @@ WEEKDAYS = {"en": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
 MONTHS_EN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 RELATIVE = {"en": {-1: "Yesterday", 0: "Today", 1: "Tomorrow"},
             "zh": {-1: "昨天", 0: "今天", 1: "明天", 2: "后天"}}
+# What a version brought, in the quiet line of the changelog ("3 new · 2 fixes"): (one, many) for each kind of entry.
+# 一个版本带来了什么（更新日志那一行里的“新增 3 · 修正 2”）：每种条目（单数，复数）。
+TALLY = {"en": {"new": ("{n} new", "{n} new"), "fix": ("{n} fix", "{n} fixes"), "tweak": ("{n} change", "{n} changes")},
+         "zh": {"new": ("新增 {n}", "新增 {n}"), "fix": ("修正 {n}", "修正 {n}"), "tweak": ("调整 {n}", "调整 {n}")}}
 
 # Text the browser script needs. 前端脚本用的文字。
 JS = {
@@ -159,13 +184,25 @@ JS = {
            "unitM": ["min", "min"], "in": "in {t}", "live": "In class", "ended": "Ended",
            "rel": ["Today", "Tomorrow"], "greet": ["Up late — get some rest", "Good morning", "Good afternoon",
                                                     "Good afternoon", "Good evening"],
-           "elapsed": "{w} weeks {d} days into {year}"},
+           "elapsed": "{w} weeks {d} days into {year}", "freshNow": "just now", "freshAgo": "{t} ago",
+           "freshOld": "{t} ago · over {n} hours old, it may be out of date",
+           "fcFailed": "The calendar could not be loaded, so this is the week as a list (a refresh usually fixes it).",
+           "fcSlow": "The calendar is still loading, so this is the week as a list for now.",
+           "fcNothing": "No classes or deadlines this week.",
+           "wnMore": "+{n} more",
+           "wnEarlier": ["1 earlier version you have not seen", "{n} earlier versions you have not seen"]},
     "zh": {"d": "天", "h": "小时", "m": "分", "s": "秒", "startsIn": "{t} 后开始", "inClass": "上课中 · 还剩 {t}",
            "noMore": "这周没有更多课了", "left": "还剩 {t}", "nothingDue": "近期没有要交的 🎉",
            "due": "截止", "overdueBy": "已逾期 {t}", "unitD": ["天", "天"], "unitH": ["小时", "小时"],
            "unitM": ["分钟", "分钟"], "in": "{t}后", "live": "上课中", "ended": "已结束",
            "rel": ["今天", "明天", "后天"], "greet": ["夜深了，早点休息", "早上好", "中午好", "下午好", "晚上好"],
-           "elapsed": "今年已过 {w} 周 {d} 天"},
+           "elapsed": "今年已过 {w} 周 {d} 天", "freshNow": "刚刚", "freshAgo": "{t}前",
+           "freshOld": "{t}前 · 已超过 {n} 小时，可能不是最新的",
+           "fcFailed": "日历没有加载出来，先用列表显示这一周的安排（刷新一下通常就好了）。",
+           "fcSlow": "日历还在加载，先用列表显示这一周的安排。",
+           "fcNothing": "这一周没有课，也没有要交的。",
+           "wnMore": "还有 {n} 项",
+           "wnEarlier": ["更早的 {n} 个版本你还没看过", "更早的 {n} 个版本你还没看过"]},
 }
 
 
@@ -198,6 +235,17 @@ class T:
             return f"{d.month}月{d.day}日 {self.weekday(d)}"
         return f"{d:%A}, {MONTHS_EN[d.month - 1]} {d.day}"
 
+    def full(self, d: date) -> str:
+        """2026年12月1日 · Dec 1, 2026: a day with its year, made from the tables here (no strftime, no locale)."""
+        if self.lang == "zh":
+            return f"{d.year}年{d.month}月{d.day}日"
+        return f"{MONTHS_EN[d.month - 1]} {d.day}, {d.year}"
+
+    def tally(self, counts: dict[str, int]) -> str:
+        """'3 new · 2 fixes' · '新增 3 · 修正 2': the kinds with something in them, in the order of TALLY."""
+        kinds = TALLY[self.lang]
+        return " · ".join(kinds[k][counts[k] != 1].format(n=counts[k]) for k in kinds if counts.get(k))
+
     def rel_day(self, day: date, today: date) -> str:
         return RELATIVE[self.lang].get((day - today).days, self.weekday(day))
 
@@ -208,6 +256,10 @@ class T:
     def when(self, dt: datetime, today: date | None = None) -> str:
         head = self.rel_day(dt.date(), today) if today else self.md(dt)
         return f"{head} {dt:%H:%M}"
+
+    def stamp(self, dt: datetime) -> str:
+        """11/27 15:11 PST: a moment with its time zone, the same in both languages."""
+        return f"{dt.month}/{dt.day} {dt:%H:%M} {dt.tzname()}"
 
     def overdue_by(self, delta: timedelta) -> str:
         """'overdue 53 days' · '已逾期 53 天': how long ago, in one unit. The page script writes the same text live."""
