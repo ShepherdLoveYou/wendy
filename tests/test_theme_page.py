@@ -116,7 +116,7 @@ def test_with_nothing_configured_the_page_is_the_page_it_was_plus_two_fragments_
     assert 'id="look"' in default.html and 'id="look-css"' in default.html
     assert 'id="look"' not in off.html and 'id="look-css"' not in off.html and "data-palette" not in off.html
     assert fragments(default.html) == off.html
-    assert len(default.html) - len(off.html) < 9000                                  # about 7 KB of style and script, 1.3 KB of picker
+    assert len(default.html) - len(off.html) < 11000                                 # about 8 KB of style and script (1.1 KB of it the easing of a change), 1.3 KB of picker
 
 
 def test_the_two_additions_are_where_they_are_said_to_be(build):
@@ -219,7 +219,7 @@ def test_the_english_page_has_no_chinese_with_any_name_given_to_the_default_them
 def test_the_name_of_the_default_theme_is_in_the_picker_of_both_pages_and_the_radio_value_is_still_default(build, capsys):
     config = conf_tables('default_name = { zh = "喵教授", en = "Purrfessor" }\ndefault = "mine"\noffer = ["default", "mine"]', mine())
     zh, en = build(NOW, config=config, lang="zh"), build(NOW, config=config, lang="en")
-    assert 'value="default"><span class="look-sw"' in zh.html and 'class="look-name">喵教授</span>' in zh.html and 'class="look-name">Purrfessor</span>' in en.html
+    assert 'id="look-a" value="default">' in zh.html and 'class="look-name">喵教授</span>' in zh.html and 'class="look-name">Purrfessor</span>' in en.html     # two themes: the switch
     assert 'value="mine" checked' in en.html and "喵教授" not in en.html
     head = en.html[en.html.index('<style id="look-css">'):en.html.index("</script>", en.html.index('<style id="look-css">'))]
     assert "Purrfessor" not in head and "喵教授" not in zh.html[zh.html.index('<style id="look-css">'):zh.html.index("</script>", zh.html.index('<style id="look-css">'))]

@@ -392,8 +392,8 @@ def look_css(page) -> str:
 @pytest.mark.parametrize("lang", ["zh", "en"])
 def test_a_built_in_theme_that_is_not_offered_adds_not_one_byte_to_the_page(build, lang):
     """A: offer = [default, mine] (mine extends honey). B: the same config without `offer`, so every built-in theme is offered too. Diffing the two
-    pages shows what the built-ins cost: all of it is in B."""
-    a = build(NOW, config=conf(None, extra=E2E_TOML), lang=lang)
+    pages shows what the built-ins cost: all of it is in B. (Both picker the same way, a row of swatches: a switch has CSS of its own.)"""
+    a = build(NOW, config=conf(None, extra=E2E_TOML.replace("offer =", 'picker_style = "swatches"\noffer =')), lang=lang)
     b = build(NOW, config=conf(None, extra=E2E_TOML.replace('offer = ["default", "mine"]\n', "")), lang=lang)
     css_a, css_b = look_css(a).split("\n"), look_css(b).split("\n")
     picker = re.search(r'<div id="look".*?(?=\n<footer)', a.html, re.S).group(0)
@@ -457,10 +457,10 @@ def test_the_readme_says_the_card_takes_the_cats_place_and_never_both_and_uses_o
                  "one full row on every screen width", "never wider than the cat's picture", "no reload and no flash", "the cat is not on the page at all",
                  "leaves the card out, with an alert, and the cat stays", "One name written as text works", "a list must hold only text", "`[features] meme = false` removes the cat", "`[features] picture_card = false` removes the card",
                  "(a frame under 56 px on either side, the footer's copy under 40 px: a flat strip is too short)", "Without JavaScript the built-in theme and its cat are shown", "has to be committed",
-                 "A theme with no colours at all is allowed", "`default_name` only renames the swatch of the page's own look (the built-in theme, id `default`): it has nothing to do with which theme a new visitor sees",
+                 "A theme with no colours at all is allowed", "`default_name` only renames the page's own look in the picker (the built-in theme, id `default`): it has nothing to do with which theme a new visitor sees",
                  "everyone then sees the theme named in `[theme] default`", "picture, caption and dimming", "with `meme = false` a limited card shows in its themes and nothing shows in the others",
                  "Keep theme names short", "a built-in theme that is not in `offer` adds nothing to the page",
-                 "**Updating a copy that is already deployed.**", "about 8.7 KB more per page", "add `picker = false` (or `offer = [\"default\"]`)", "**upload the new config first**"):
+                 "**Updating a copy that is already deployed.**", "about 9.9 KB more per page", "add `picker = false` (or `offer = [\"default\"]`)", "**upload the new config first**"):
         assert must in readme, must
     for gone in ("next to the wizard cat", "half of a row", "directly below the cat", "Tabler's own", "colour theme", "Colour theme", "配色", "colour scheme", "everyone sees `default`"):
         assert gone not in readme, gone
@@ -468,12 +468,12 @@ def test_the_readme_says_the_card_takes_the_cats_place_and_never_both_and_uses_o
 
 @pytest.mark.parametrize("lang", ["zh", "en"])
 def test_a_copy_that_never_mentions_themes_gains_the_picker_and_picker_false_or_one_offered_theme_keeps_the_old_page(build, lang):
-    """What the README says about updating a copy (about 8.7 KB more per page; `picker = false` or `offer = ["default"]` keeps it exactly as it was):
+    """What the README says about updating a copy (about 9.9 KB more per page; `picker = false` or `offer = ["default"]` keeps it exactly as it was):
     measured on the real page, with the release log off so that its new entry is not counted."""
     page = lambda theme: build(NOW, config=conf(None, features="whatsnew = false", extra=theme), lang=lang).html   # noqa: E731
     plain, off, one = page(""), page("\n[theme]\npicker = false\n"), page('\n[theme]\noffer = ["default"]\n')
     extra = len(plain.encode()) - len(off.encode())
-    assert 8_000 <= extra <= 9_500, extra                                    # the README says about 8.7 KB: change the README when this moves
+    assert 9_000 <= extra <= 10_500, extra                                   # the README says about 9.9 KB: change the README when this moves
     assert one == off and 'id="look"' not in off and 'id="look"' in plain    # one offered theme is no picker: the same bytes as picker = false
 
 
@@ -489,7 +489,7 @@ def test_the_example_config_says_the_same_in_its_comments():
 
 def test_the_release_log_of_0_6_0_names_no_built_in_theme_and_has_the_two_entries_of_this_release():
     import tomllib
-    release = tomllib.loads((ROOT / "purrfessor" / "changelog.toml").read_text(encoding="utf-8"))["release"][0]
+    release = next(r for r in tomllib.loads((ROOT / "purrfessor" / "changelog.toml").read_text(encoding="utf-8"))["release"] if r["version"] == "0.6.0")
     entries = release["entry"]
     assert release["version"] == "0.6.0" and [e.get("tag") for e in entries] == ["new", "new", "infra"]
     assert entries[0]["en"]["title"] == "Pick a theme for the page" and entries[0]["zh"]["title"] == "页面可以换主题"

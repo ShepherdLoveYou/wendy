@@ -40,6 +40,7 @@ SOLID = re.compile(r"#[0-9a-f]{6}")
 SLOTS = ("page", "card", "text", "accent")
 MODES = ("light", "dark")
 MAX_CUSTOM = 8
+STYLES = ("auto", "switch", "swatches")    # [theme] picker_style
 NAME_MAX = 24
 LOGO_BOX = 52                              # the header's logo is 52 x 52
 
@@ -196,7 +197,14 @@ def audit(mode: str, f: Fit) -> list[tuple[str, float, float]]:
             ("text on fill", contrast(f.fg, f.fill), TEXT), ("text on hover fill", contrast(f.fg, hov), TEXT),
             # the check mark of a ticked box is drawn in the text colour of the fill (ROUTING below): the pair is a piece of the interface (3:1);
             # weaker than "text on fill" on purpose, named so that a change of the routing has a row to fail on
-            ("check mark on fill", contrast(f.fg, f.fill), UI)]
+            ("check mark on fill", contrast(f.fg, f.fill), UI),
+            # the switch of two themes sits on the page, and a card could hold it as well: its track is edged in the grey of the tick box (3:1 on both)
+            # and filled with the card colour, its knob is the focus ring's colour (3:1 on that fill, in both positions: the knob is one colour), the
+            # chosen name is the text colour and the other one the grey (4.5:1 on the page), and its focus ring is drawn on the page
+            ("switch track on page", contrast(f.muted, f.page), UI), ("switch track on card", contrast(f.muted, f.card), UI),
+            ("switch knob on track", contrast(ring(mode, f.fill), f.card), UI),
+            ("switch chosen name on page", contrast(f.text, f.page), TEXT), ("switch other name on page", contrast(f.muted, f.page), TEXT),
+            ("switch focus ring on page", contrast(ring(mode, f.fill), f.page), UI)]
     rows += [(name, contrast(a, b), TEXT) for name, a, b in tone_pairs(mode, f.page, f.card, f.muted, f.k, f.hot)]
     return rows
 
@@ -477,6 +485,34 @@ PICKER_CSS = """.look{display:flex;flex-wrap:wrap;align-items:center;justify-con
 .look-opt input:checked~.look-name{font-weight:700}
 @media (forced-colors:active){.look-sw{forced-color-adjust:none}.look-opt input:checked+.look-sw{outline:3px solid Highlight;outline-offset:2px}}"""
 
+# The switch of two themes (a slim bar at the very top of the page). The two radios come first and are siblings of everything the CSS
+# moves, so the track, the knob and the names follow the checked one with sibling combinators only (no :has(): older iPhones lack it).
+# The bar has its height from the first paint and the control is only `visibility:hidden` until the script reveals it (the script flips
+# `hidden`), so the page never moves when it appears. The knob has a view-transition name of its own: when the page cross-fades (FADE_CSS) it slides from one
+# side to the other instead of two knobs blending. 两个主题的开关：页面最顶上的一条窄栏。栏从第一帧起就占着高度，开关本身只是不可见，脚本一显示它，页面不会动。
+# 滑块有自己的 view-transition 名字：整页淡入淡出时，它从一边滑到另一边，而不是两个滑块叠着淡入淡出。
+SWITCH_CSS = """.look-bar{display:flex;justify-content:flex-end;align-items:center;min-height:2.75rem}
+.look-switch{position:relative;display:flex;align-items:center;gap:.5rem;min-width:0;max-width:100%}
+.look-switch[hidden]{display:flex !important;visibility:hidden}
+.look-in{position:absolute;width:1px;height:1px;opacity:0;margin:0}
+.look-lab{display:flex;align-items:center;min-width:1.5rem;min-height:2.75rem;margin:0;cursor:pointer}
+.look-lab-a{justify-content:flex-end;text-align:end}
+.look-name{display:flex;flex-direction:column;min-width:0;overflow-wrap:anywhere;color:var(--tblr-secondary-color)}
+.look-name::after{content:attr(data-name);display:block;height:0;overflow:hidden;visibility:hidden;font-weight:700}
+.look-in-a:checked~.look-lab-a .look-name,.look-in-b:checked~.look-lab-b .look-name{color:var(--tblr-body-color);font-weight:700}
+.look-track{position:relative;flex:none;box-sizing:border-box;width:3rem;height:1.75rem;border:2px solid var(--tick-line);border-radius:.875rem;background:var(--tblr-bg-surface)}
+.look-knob{position:absolute;top:2px;left:2px;width:1.25rem;height:1.25rem;border-radius:50%;background:var(--ring);pointer-events:none}
+.look-in-b:checked~.look-track .look-knob{transform:translateX(1.25rem)}
+.look-switch:hover .look-knob,.look-switch:focus-within .look-knob{transition:transform .15s}
+.look-half{position:absolute;top:-.625rem;bottom:-.625rem;margin:0;cursor:pointer}
+.look-half-a{left:-.5rem;right:50%}
+.look-half-b{left:50%;right:-.5rem}
+.look-in:focus-visible~.look-track{outline:2px solid var(--ring);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){.look-switch .look-knob{transition:none !important}}
+@media (prefers-reduced-motion:no-preference){.look-knob{view-transition-name:look-knob}}
+@media (forced-colors:active){.look-track{forced-color-adjust:none;border-color:CanvasText;background:Canvas}.look-knob{forced-color-adjust:none;background:Highlight}.look-in-a:checked~.look-lab-a .look-name,.look-in-b:checked~.look-lab-b .look-name{text-decoration:underline}.look-in:focus-visible~.look-track{outline-color:Highlight}}"""
+NOSCRIPT = "<noscript><style>.look-bar{display:none}</style></noscript>"      # without JavaScript the control is never revealed: the empty bar takes no room
+
 # The attribute the script sets on <html> is always one of Look.reachable (below): with a picker any offered id (a stored one that is not offered
 # is ignored), without one only the configured default (LOCK = true). The picture card reads that list to know which themes it can be shown in.
 BOOT = """<script>
@@ -496,14 +532,50 @@ BOOT = """<script>
     var r = box.querySelector('input[value="' + cur + '"]'); if (r) r.checked = true; box.hidden = false; }
   apply(LOCK ? DEF : (stored() || DEF));
   if (!LOCK) {
-    document.addEventListener("change", function (e) { var el = e.target;
+__FADE__    document.addEventListener("change", function (e) { var el = e.target;
       if (!el || el.name !== "theme" || !known(el.value)) return;
-      apply(el.value); try { window.localStorage.setItem(KEY, cur); } catch (x) {} });
+      __GO__(el.value); try { window.localStorage.setItem(KEY, cur); } catch (x) {} });
     window.addEventListener("storage", function (e) { if (e.key === KEY || e.key === null) { apply(stored() || DEF); sync(); } });
   }
   document.addEventListener("DOMContentLoaded", sync);
 })();
 </script>"""
+
+
+# How a change made on the page eases in (only with a picker; a page that cannot be changed carries none of it). The browser's own View Transitions API
+# cross-fades the old page into the new one (nothing to download, nothing to name); a browser without it, or one whose call throws, gets a class on <html>
+# for 400 ms that eases the colours instead; reduced motion gets neither (the matchMedia is asked at the moment of the change).
+# A page that says its height depends on the theme (the custom property --look-moves, which the picture card's stylesheet sets: the card takes the cat's place
+# in some themes and is not as tall) gets the class too, never the cross-fade: the cross-fade blends two pictures of a page whose layout has already moved, so
+# everything below that place is drawn twice, offset, for a fifth of a second. The cross-fade also keeps taps away from the page while it plays (about 0.35 s: a
+# second tap in that time is lost, the state stays consistent); the class does not.
+# `want` is the choice a transition is about to apply: however the browser gets there, and however fast the person taps, the page ends in the LAST choice and
+# apply runs for it once. If a change from another tab has been applied in between (`cur` is no longer `want`), that one stands, as the stored value says
+# (`cur` is always a theme id, so `cur === want` is also false when there is nothing to do). At load and for a change that comes from another tab nothing eases.
+# 在页面上换主题时的过渡：只有带选择器的页面才有。用浏览器自带的 View Transitions 让旧页面淡出、新页面淡入（不用下载任何东西）；没有它、或调用出错，就给 <html>
+# 加 400 毫秒的类，让颜色缓动；开了"减少动效"就两样都不用（每次换的那一刻才去问）。
+# 声明"页面高度随主题变"的页面（自定义属性 --look-moves，由对比图卡片的样式设置：卡片在有的主题里取代猫猫，高度和猫猫不同）也只用这个类、不用淡入淡出：淡入淡出会把
+# "版面已经挪动"的两张图叠在一起，那个位置下面的所有内容会错开重叠约五分之一秒。淡入淡出播放时（约 0.35 秒）浏览器还不把点击交给页面，这时的第二次点击会丢，
+# 状态仍然一致；用类就没有这个问题。
+# want 是等着过渡去应用的那次选择：浏览器怎么走到那一步、手点得多快，页面最后都停在最后一次选择上，apply 只跑一次；这期间如果别的标签页的变化已经应用
+# （cur 不再等于 want），就以那个为准，和存着的值一致（cur 一定是主题 id，所以没有事可做时 cur === want 也不成立）。加载时和别的标签页引起的变化不做过渡。
+FADE_JS = """    var want = null, timer = 0;
+    function go(id) {
+      var run = function () { var w = want; want = null; if (cur === w) apply(w); };
+      cur = want = id;
+      if (!window.matchMedia || !matchMedia("(prefers-reduced-motion: no-preference)").matches) return run();
+      if (document.startViewTransition && !getComputedStyle(root).getPropertyValue("--look-moves")) try {
+        var vt = document.startViewTransition(run);
+        [vt.ready, vt.finished, vt.updateCallbackDone].forEach(function (p) { if (p && p.catch) p.catch(function () {}); });
+        setTimeout(run, 1000); return;
+      } catch (x) {}
+      root.classList.add("look-fade"); run();
+      clearTimeout(timer); timer = setTimeout(function () { root.classList.remove("look-fade"); }, 400);
+    }
+"""
+FADE_CSS = """@media (prefers-reduced-motion:no-preference){
+::view-transition-old(root),::view-transition-new(root){animation-duration:.35s;animation-timing-function:ease}
+html.look-fade,html.look-fade *,html.look-fade *::before,html.look-fade *::after{transition:background-color .3s ease,color .3s ease,border-color .3s ease,fill .3s ease,stroke .3s ease,box-shadow .3s ease,outline-color .3s ease,transform .2s ease !important}}"""
 
 
 def logo_size(pic: pictures.Picture) -> tuple[int, int]:
@@ -518,13 +590,14 @@ class Look:
     ids: list = field(default_factory=lambda: ["default"])       # what the picker offers, in order
     default: str = "default"
     picker: bool = False                                         # a picker is drawn and a stored choice is honoured
+    switch: bool = False                                         # ... and it is the switch of two themes at the top of the page (else the swatch row above the footer)
     css: str = ""
     script: str = ""
     picker_html: str = ""
     logos_html: str = ""
     problems: list = field(default_factory=list)
     log: str = ""
-    default_name: str = ""                                       # what the swatch of the built-in theme is called ("" = the stock name)
+    default_name: str = ""                                       # what the built-in theme is called in the picker ("" = the stock name)
     adjusted: int = 0
     mine: int = 0
     logo_chars: int = 0
@@ -560,6 +633,24 @@ def picker_markup(offered: list, default: str, t: T, default_name: str = "") -> 
             f'<span class="look-label text-secondary">{html_escape(label)}</span>{"".join(opts)}</div>')
 
 
+def switch_markup(offered: list, default: str, t: T, default_name: str = "") -> str:
+    """The switch of exactly two themes, in a bar of its own. The two radios keep the names and values of the swatch row (the script that applies
+    and stores the choice is the same); the track and the knob are drawn by CSS from the checked one. The name of each side is also written in
+    `data-name`: its bold twin (invisible, no height) keeps the width of a name, so that bold moving from one name to the other never re-wraps the bar."""
+    label = t("theme_label")
+    sides = []
+    for k, theme in zip("ab", offered):
+        name = html_escape(theme.label(t) if theme else (default_name or t("theme_default")))
+        ident = theme.id if theme else "default"
+        sides.append((k, ident, name, " checked" if ident == default else ""))
+    radios = "".join(f'<input class="look-in look-in-{k}" type="radio" name="theme" id="look-{k}" value="{ident}"{checked}>' for k, ident, _, checked in sides)
+    labels = [f'<label class="look-lab look-lab-{k}" for="look-{k}"><span data-name="{name}" class="look-name">{name}</span></label>' for k, _, name, _ in sides]
+    track = ('<span class="look-track" aria-hidden="true"><label class="look-half look-half-a" for="look-a"></label>'
+             '<label class="look-half look-half-b" for="look-b"></label><span class="look-knob"></span></span>')
+    return (f'<div class="look-bar"><div id="look" class="look look-switch" role="radiogroup" aria-label="{html_escape(label)}" hidden>'
+            f'{radios}{labels[0]}{track}{labels[1]}</div></div>')
+
+
 def html_escape(s) -> str:
     return html.escape(str(s), quote=True)
 
@@ -572,8 +663,8 @@ def build(S, t: T) -> Look:
     elif not isinstance(cfg, dict):
         notes.wrong_shape()
         cfg = {}
-    notes.keys(cfg, {"default", "picker", "offer", "custom", "default_name"}, "[theme]")
-    named, dname = cfg.get("default_name"), ""                  # the name of the swatch of the built-in theme: NOT which theme a new visitor sees (that is `default`)
+    notes.keys(cfg, {"default", "picker", "offer", "custom", "default_name", "picker_style"}, "[theme]")
+    named, dname = cfg.get("default_name"), ""                  # the name of the built-in theme in the picker: NOT which theme a new visitor sees (that is `default`)
     if named is not None:
         dname = cut(pick(named, t.lang), NAME_MAX) if isinstance(named, (str, dict)) else ""
         if not dname:
@@ -630,14 +721,24 @@ def build(S, t: T) -> Look:
                 theme.logo = pictures.load(theme.logo_ref, getattr(S, "base", Path.cwd()), limit=pictures.MAX_LOGO_BYTES)
             except pictures.PictureError as e:
                 notes.add("warn_theme_part", n=theme.n, why=f"{t('where_logo')}: {picture_why(t, e.code, pictures.MAX_LOGO_BYTES)}")
-    look = Look(ids=ids, default=default, picker=picker and len(ids) > 1, problems=notes.lines, mine=len(mine), default_name=dname)
+    style = cfg.get("picker_style", "auto")                      # how the picker looks: a switch for exactly two themes, a row of swatches for any number
+    if not (isinstance(style, str) and style in STYLES):
+        notes.add("warn_theme_style")
+        style = "auto"
+    shown = picker and len(ids) > 1
+    if shown and style == "switch" and len(ids) != 2:
+        notes.add("warn_theme_switch")
+    look = Look(ids=ids, default=default, picker=shown, switch=shown and len(ids) == 2 and style != "swatches", problems=notes.lines,
+                mine=len(mine), default_name=dname)
     look.adjusted = sum(any(f.adjusted for f in th.fits.values()) for th in emitted)
     css = [palette_rules(th) for th in emitted]
     if emitted:
         css.append(ROUTING)
     if look.picker:
-        css.append(PICKER_CSS)
-        look.picker_html = picker_markup([None if i == "default" else known[i] for i in ids], default, t, dname)
+        offered = [None if i == "default" else known[i] for i in ids]
+        css.append(SWITCH_CSS if look.switch else PICKER_CSS)
+        css.append(FADE_CSS)
+        look.picker_html = (switch_markup if look.switch else picker_markup)(offered, default, t, dname)
     logos = [th for th in emitted if th.logo]
     if logos:
         css.append(".brand-alt{display:none}")
@@ -655,8 +756,10 @@ def build(S, t: T) -> Look:
             colours[th.id] = [th.fits[m].page if m in th.fits else "" for m in MODES]
         look.script = (BOOT.replace("__MAP__", json.dumps(colours, separators=(",", ":")).replace("<", "\\u003c"))
                        .replace("__DEF__", json.dumps(default)).replace("__LOCK__", "false" if look.picker else "true")
-                       .replace("__KEY__", json.dumps(KEY)))
+                       .replace("__KEY__", json.dumps(KEY)).replace("__FADE__", FADE_JS if look.picker else "")
+                       .replace("__GO__", "go" if look.picker else "apply"))
     look.log = (f"{len(ids)} theme{'s' if len(ids) != 1 else ''} offered ({len(mine)} yours), picker {'on' if look.picker else 'off'}"
+                + (" (switch)" if look.switch else "")
                 + (f", {look.adjusted} adjusted" if look.adjusted else ""))
     return look
 
@@ -689,4 +792,4 @@ def head(look: Look, card_css: str = "") -> str:
     """What goes after the page's own <style>: the generated CSS and the script that applies the stored choice before the first paint.
     Nothing at all ("") when the page needs neither, so a page without themes is byte for byte the page it was."""
     css = "\n".join(c for c in (look.css, card_css) if c)
-    return (f'<style id="look-css">{css}</style>' if css else "") + look.script
+    return (f'<style id="look-css">{css}</style>' if css else "") + look.script + (NOSCRIPT if look.switch else "")
