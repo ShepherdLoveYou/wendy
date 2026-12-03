@@ -20,6 +20,25 @@
 #   只写页面和数据的变化，不写日志自己。同一个版本里，页面先列新功能，再列修正、调整，幕后的放最后。
 
 [[release]]
+version = "0.6.0"
+date = "2026-12-02"
+
+[[release.entry]]
+tag = "new"
+zh = { title = "页面可以换主题", body = "页面最下面有一排色块，点一下就换主题，每个主题都有浅色和深色两套。选择只记在这台设备上；配置里可以写自己的主题，决定新设备先显示哪一个，也可以给原来的外观起个名字。" }
+en = { title = "Pick a theme for the page", body = "A row of swatches at the bottom of the page switches the theme, each with a light and a dark version. Your choice stays on this device. The config can add themes of your own, set the one a new device shows first and give the original look a name of its own." }
+
+[[release.entry]]
+tag = "new"
+zh = { title = "某个主题里，猫猫换成对比图", body = "在配置里写上前后两张图、一支箭头和几行字，再选好哪个主题显示它：在那个主题里，这张卡片取代猫猫表情包，其他主题里还是猫猫。页面上永远只有一个表情包。" }
+en = { title = "A theme can swap the cat for a picture card", body = "Put two pictures, an arrow and a few lines of text in the config and choose the theme that shows them: in that theme the card takes the place of the wizard cat, in every other theme the cat stays. The page never shows both. Without it, nothing changes." }
+
+[[release.entry]]
+tag = "infra"
+zh = { title = "图片可以变成配置里的文字", body = "新命令 purrfessor image 检查一张图片，打印可以贴进配置的文字，并告诉你配置还剩多少空间；上传配置前也会先检查写法和大小。" }
+en = { title = "A command turns a picture into config text", body = "The new purrfessor image command checks a picture, prints text you can paste into the config and tells you how much room is left. Uploading the config now checks its syntax and size first." }
+
+[[release]]
 version = "0.5.0"
 date = "2026-12-01"
 

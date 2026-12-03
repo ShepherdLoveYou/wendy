@@ -11,6 +11,7 @@ import urllib.parse
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
+from . import picture_card, themes
 from .i18n import JS, T
 from .changelog import Release
 from .icons import ICONS
@@ -236,8 +237,10 @@ def next_card(id_: str, label_: str, glyph: str, t: T) -> str:
             f'<div class="text-secondary small next-meta"></div></div></div></div>')
 
 
-def meme_card(now: datetime, t: T, tz) -> tuple[str, dict]:
-    """The wizard-cat meme: whole weeks since Jan 1 00:00 in the school's time zone; caption in the UI language."""
+def meme_card(now: datetime, t: T, tz, slot: bool = False) -> tuple[str, dict]:
+    """The wizard-cat meme: whole weeks since Jan 1 00:00 in the school's time zone; caption in the UI language. `slot` = the picture card
+    shares this place with it (a theme chooses which one shows): its column gets an id for the style rule that hides it in the card's themes.
+    Without it the markup is, byte for byte, what it has always been."""
     if not CAT.exists():
         return "", {}
     start, nxt = datetime(now.year, 1, 1, tzinfo=tz), datetime(now.year + 1, 1, 1, tzinfo=tz)
@@ -247,7 +250,8 @@ def meme_card(now: datetime, t: T, tz) -> tuple[str, dict]:
     img = "data:image/jpeg;base64," + base64.b64encode(CAT.read_bytes()).decode()
     line1 = esc(t("meme_line1", year="\x00")).replace("\x00", f'<span class="meme-year">{now.year}</span>')
     line2 = esc(t("meme_line2", n="\x00")).replace("\x00", f'<span class="meme-num">{weeks}</span>')
-    card = (f'<div class="col-12"><div class="card"><div class="card-body">'
+    wrap = '<div class="col-12" id="meme-col">' if slot else '<div class="col-12">'
+    card = (f'{wrap}<div class="card"><div class="card-body">'
             f'<div class="meme meme-{t.lang} mx-auto" style="--cat:url({img})" role="img" id="meme" '
             f'aria-label="{esc(t("meme_alt", year=now.year, n=weeks))}">'
             f'<div class="meme-cap" aria-hidden="true"><div>{line1}</div><div>{line2}</div></div></div>'
@@ -502,8 +506,10 @@ def freshness(now: datetime, state: dict | None, tz, t: T) -> str:
 def render(now: datetime, S, classes: list[dict], online: list[dict], tasks: list[Task], announcements: list[dict],
            warnings: list[str], ai_model: str = "", brief=None, changes=None, state=None, archive=(),
            archive_base: str = "archive/", grades=(), undated=(), home_url: str = "", from_banner: bool = True,
-           vendor_base: str = "", changelog=()) -> str:
+           vendor_base: str = "", changelog=(), look=None, card=None) -> str:
     t, tz, today = T(S.language), S.tz, now.date()
+    look = look if look is not None else themes.prepare(S, t)         # a caller that has not read the theme settings gets them read here (the alerts are dropped)
+    card = card if card is not None else picture_card.prepare(S, t, look)
     holidays = {str(h) for h in S.term.get("holidays", [])}
     colors = course_colors([c["course"] for c in classes + online] + [x.course for x in tasks]
                            + [u["course"] for u in undated])
@@ -522,7 +528,7 @@ def render(now: datetime, S, classes: list[dict], online: list[dict], tasks: lis
 
     logo = urllib.parse.quote(LOGO.read_text(encoding="utf-8")) if LOGO.exists() else ""
     p = [f'<div class="page-header"><div class="row g-2 align-items-center">'
-         f'<div class="col-auto"><img class="brand-logo" src="data:image/svg+xml,{logo}" alt="" width="52" height="52"></div>'
+         f'<div class="col-auto"><img class="brand-logo" src="data:image/svg+xml,{logo}" alt="" width="52" height="52">{look.logos_html}</div>'
          f'<div class="col">'
          f'<div class="page-pretitle" id="greet">&nbsp;</div><h1 class="page-title">{esc(t("title", name=S.name))}</h1>'
          f'<div class="text-secondary mt-1">{esc(t.long(today))} · {esc(S.term.get("name", ""))} · {esc(S.school)}</div></div>'
@@ -554,8 +560,12 @@ def render(now: datetime, S, classes: list[dict], online: list[dict], tasks: lis
     p.append(stat_card(icon("alert-triangle", "fs-2"), "red" if overdue else "green", len(overdue), t("stat_overdue"), "#todo", "overdue"))
     p.append(next_card("next-class", t("next_class"), icon("clock"), t))
     p.append(next_card("next-due", t("next_due"), icon("flag"), t))
-    meme_html, meme_data = meme_card(now, t, tz) if S.on("meme") else ("", {})
+    swap = card.ok and bool(card.show)                                    # the theme chooses: both blocks are in the page, one rule of CSS shows one of them
+    cat_on = S.on("meme") and not (card.ok and not card.show)             # a card for every theme takes the cat's place for good: no cat on the page
+    meme_html, meme_data = meme_card(now, t, tz, swap) if cat_on else ("", {})
     p.append(meme_html)
+    if card.ok:
+        p.append(card.column())                                          # the cat's place: below the two "next" cards, above the brief
     if brief:
         p.append(brief_card(brief, tasks, colors, state or {}, t))
     p.append(changes_card(changes or {}, colors, t))
@@ -630,6 +640,8 @@ def render(now: datetime, S, classes: list[dict], online: list[dict], tasks: lis
     if archive:
         snaps = " · ".join(f'<a href="{esc(archive_base)}{d}.html">{int(d[5:7])}/{int(d[8:10])}</a>' for d in archive[:14])
         p.append(f'<div class="text-center small mt-4">{icon("history")} {t("history")} {snaps}</div>')
+    if look.picker_html:
+        p.append(look.picker_html)               # a quiet row above the footer: the theme of the page, chosen on this device
     foot = [t("footer_updated", when=t.stamp(now)), t("footer_auto"), t("footer_live")]       # the same stamp as under the header
     if ai_model:
         foot.append(t("footer_ai", model=ai_model))
@@ -658,4 +670,4 @@ def render(now: datetime, S, classes: list[dict], online: list[dict], tasks: lis
     blob = json.dumps(data, ensure_ascii=False).replace("<", "\\u003c")     # no "<" at all: "</script>" or "<!--<script>" in a title cannot end the block or confuse it
     return fill(template, {"LANG": t("html_lang"), "FAVICON": logo, "TITLE": esc(t("page_title", name=S.name)),
                            "ASSETS": head_tags(t("fc_locale"), vendor_base), "SNAP_LATEST": esc(t("snapshot_latest")),
-                           "BODY": "\n".join(p), "DATA": blob})
+                           "BODY": "\n".join(p), "DATA": blob, "LOOK": themes.head(look, card.css(bool(meme_html)))})
